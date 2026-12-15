@@ -198,7 +198,6 @@ async function classifyMessage(text, keys, customProviders) {
     else if (keys.openai) res = await callOpenAI(keys.openai, msgs, 5);
     else if (keys.gemini) res = await callGemini(keys.gemini, msgs, 5);
     else if (customProviders.length > 0) res = await callCustomProvider(customProviders[0], msgs, 5);
-    else if (keys.perplexity) res = await callPerplexity(keys.perplexity, msgs);
     else return 'general';
 
     const word = (res.reply || '').trim().toLowerCase().replace(/[^a-z]/g, '');
@@ -208,27 +207,37 @@ async function classifyMessage(text, keys, customProviders) {
   }
 }
 
+function getAvailableProviders(keys, customProviders) {
+  const available = [];
+  customProviders.forEach((p) => available.push({ type: 'custom', provider: p }));
+  if (keys.anthropic) available.push({ type: 'builtin', name: 'anthropic' });
+  if (keys.openai) available.push({ type: 'builtin', name: 'openai' });
+  if (keys.gemini) available.push({ type: 'builtin', name: 'gemini' });
+  if (keys.perplexity) available.push({ type: 'builtin', name: 'perplexity' });
+  return available;
+}
+
 function pickProviderForRoute(route, keys, customProviders) {
+  const available = getAvailableProviders(keys, customProviders);
+  if (available.length === 0) return null;
+
+  if (route === 'research') {
+    if (keys.perplexity) return { type: 'builtin', name: 'perplexity' };
+    const customResearch = customProviders.find((p) => Array.isArray(p.useFor) && p.useFor.includes('research'));
+    if (customResearch) return { type: 'custom', provider: customResearch };
+    return available[0];
+  }
+
   const customMatch = customProviders.find((p) => Array.isArray(p.useFor) && p.useFor.includes(route));
   if (customMatch) return { type: 'custom', provider: customMatch };
 
-  if (route === 'research' && keys.perplexity) return { type: 'builtin', name: 'perplexity' };
-  if ((route === 'coding' || route === 'writing') && keys.anthropic) {
-    return { type: 'builtin', name: 'anthropic', tier: 'strong' };
+  if (keys.anthropic) {
+    return { type: 'builtin', name: 'anthropic', tier: route === 'coding' || route === 'writing' ? 'strong' : 'fast' };
   }
-  if (route === 'general') {
-    if (keys.anthropic) return { type: 'builtin', name: 'anthropic', tier: 'fast' };
-    if (keys.openai) return { type: 'builtin', name: 'openai' };
-    if (keys.gemini) return { type: 'builtin', name: 'gemini' };
-  }
-
-  // Fallback to any available provider with a key
-  if (keys.anthropic) return { type: 'builtin', name: 'anthropic', tier: route === 'coding' || route === 'writing' ? 'strong' : 'fast' };
-  if (keys.perplexity) return { type: 'builtin', name: 'perplexity' };
   if (keys.openai) return { type: 'builtin', name: 'openai' };
   if (keys.gemini) return { type: 'builtin', name: 'gemini' };
   if (customProviders.length > 0) return { type: 'custom', provider: customProviders[0] };
-  return null;
+  return { type: 'builtin', name: 'perplexity' };
 }
 
 app.post('/api/chat', rateLimit, async (req, res) => {
@@ -285,8 +294,7 @@ app.post('/api/chat', rateLimit, async (req, res) => {
     }
 
     if (!target) {
-      const needed = route === 'research' ? 'Perplexity' : route === 'coding' || route === 'writing' ? 'Anthropic' : 'Anthropic, OpenAI, Gemini, or a custom provider';
-      return res.status(400).json({ error: `No API key configured. Please add a ${needed} key in Settings.` });
+      return res.status(400).json({ error: 'Add at least one API key in Settings to start chatting.' });
     }
 
     let result;
@@ -305,13 +313,17 @@ app.post('/api/chat', rateLimit, async (req, res) => {
       else if (target.name === 'gemini') result = await callGemini(key, messages);
     }
 
-    res.json({
+    const payload = {
       reply: result.reply,
       route,
       provider: providerLabel,
       model: result.model,
       sources: result.sources || [],
-    });
+    };
+    if (route === 'research' && providerLabel !== 'perplexity') {
+      payload.note = 'Answered without live web search. Add a Perplexity key for sources.';
+    }
+    res.json(payload);
   } catch (err) {
     res.status(502).json({ error: err.message || 'Provider request failed.' });
   }

@@ -51,6 +51,7 @@
     .sources { margin-top: 8px; font-size: 12px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 6px; }
     .sources a { color: var(--accent); text-decoration: none; background: var(--surface-2); padding: 2px 7px; border-radius: 6px; }
     .sources a:hover { text-decoration: underline; }
+    .reply-note { margin-top: 6px; font-size: 11.5px; color: var(--muted); }
     pre {
       background: #0b0d12; border: 1px solid var(--border); border-radius: 8px;
       padding: 10px; overflow-x: auto; position: relative; margin: 8px 0;
@@ -199,7 +200,7 @@
 
   <script>
     const BUILTIN = [
-      { id: 'perplexity', label: 'Perplexity API Key' },
+      { id: 'perplexity', label: 'Perplexity (optional, enables live web search with sources)' },
       { id: 'anthropic', label: 'Anthropic API Key' },
       { id: 'openai', label: 'OpenAI API Key (optional)' },
       { id: 'gemini', label: 'Google Gemini API Key (optional)' },
@@ -290,6 +291,12 @@
               srcDiv.appendChild(a);
             });
             div.appendChild(srcDiv);
+          }
+          if (meta.note) {
+            const noteEl = document.createElement('div');
+            noteEl.className = 'reply-note';
+            noteEl.textContent = meta.note;
+            div.appendChild(noteEl);
           }
         }
       }
