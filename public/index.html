@@ -1,0 +1,502 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Multi-AI Router</title>
+  <style>
+    :root {
+      --bg: #0f1117;
+      --surface: #181b23;
+      --surface-2: #222633;
+      --border: #2e3446;
+      --text: #e6e8ef;
+      --muted: #939ab0;
+      --accent: #6c8cff;
+      --accent-hover: #5676f0;
+      --danger: #e05d6f;
+      --ok: #3fb97c;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg); color: var(--text); height: 100dvh; display: flex; flex-direction: column;
+    }
+    header {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 12px 16px; border-bottom: 1px solid var(--border); background: var(--surface);
+    }
+    header h1 { margin: 0; font-size: 16px; font-weight: 600; }
+    .header-actions { display: flex; gap: 8px; }
+    button {
+      background: var(--surface-2); color: var(--text); border: 1px solid var(--border);
+      padding: 7px 12px; border-radius: 8px; cursor: pointer; font-size: 13px;
+    }
+    button:hover { border-color: var(--accent); }
+    button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 500; }
+    button.primary:hover { background: var(--accent-hover); }
+    button.danger { color: var(--danger); }
+    #chat {
+      flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 14px;
+      max-width: 820px; width: 100%; margin: 0 auto;
+    }
+    .msg { max-width: 85%; padding: 11px 14px; border-radius: 12px; line-height: 1.5; font-size: 14px; word-wrap: break-word; }
+    .msg.user { align-self: flex-end; background: var(--accent); color: #fff; white-space: pre-wrap; }
+    .msg.assistant { align-self: flex-start; background: var(--surface); border: 1px solid var(--border); }
+    .msg.error { align-self: flex-start; background: #2c181d; border: 1px solid var(--danger); color: #ffb4be; }
+    .badge {
+      display: inline-block; margin-top: 8px; font-size: 11px; color: var(--muted);
+      background: var(--surface-2); padding: 3px 8px; border-radius: 999px; border: 1px solid var(--border);
+    }
+    .sources { margin-top: 8px; font-size: 12px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 6px; }
+    .sources a { color: var(--accent); text-decoration: none; background: var(--surface-2); padding: 2px 7px; border-radius: 6px; }
+    .sources a:hover { text-decoration: underline; }
+    pre {
+      background: #0b0d12; border: 1px solid var(--border); border-radius: 8px;
+      padding: 10px; overflow-x: auto; position: relative; margin: 8px 0;
+    }
+    pre code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; }
+    .copy-btn {
+      position: absolute; top: 6px; right: 6px; font-size: 11px; padding: 3px 7px;
+      background: var(--surface-2); border: 1px solid var(--border); border-radius: 5px;
+    }
+    code.inline { background: var(--surface-2); padding: 1px 5px; border-radius: 4px; font-family: ui-monospace, monospace; font-size: 12.5px; }
+    .typing { font-size: 13px; color: var(--muted); font-style: italic; padding: 0 16px 8px; max-width: 820px; width: 100%; margin: 0 auto; }
+    footer {
+      border-top: 1px solid var(--border); background: var(--surface); padding: 12px 16px;
+    }
+    .composer { max-width: 820px; margin: 0 auto; display: flex; gap: 8px; align-items: flex-end; }
+    textarea {
+      flex: 1; resize: none; background: var(--bg); color: var(--text); border: 1px solid var(--border);
+      border-radius: 10px; padding: 10px 12px; font-family: inherit; font-size: 14px; min-height: 44px; max-height: 150px;
+    }
+    textarea:focus { outline: none; border-color: var(--accent); }
+    .hint { max-width: 820px; margin: 6px auto 0; font-size: 11.5px; color: var(--muted); }
+    /* Modal */
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.65); display: none;
+      align-items: center; justify-content: center; padding: 16px; z-index: 50;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+      width: 100%; max-width: 540px; max-height: 90dvh; overflow-y: auto; padding: 18px;
+    }
+    .modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
+    .modal-header h2 { margin: 0; font-size: 16px; }
+    .field { margin-bottom: 12px; }
+    .field label { display: flex; justify-content: space-between; font-size: 12.5px; color: var(--muted); margin-bottom: 4px; }
+    .saved-tag { color: var(--ok); font-weight: 500; }
+    .row { display: flex; gap: 6px; }
+    input[type="text"], input[type="password"], input[type="url"], select {
+      width: 100%; background: var(--bg); color: var(--text); border: 1px solid var(--border);
+      border-radius: 8px; padding: 8px 10px; font-size: 13px;
+    }
+    .divider { border-top: 1px solid var(--border); margin: 16px 0; }
+    .custom-form { background: var(--surface-2); border: 1px solid var(--border); border-radius: 10px; padding: 12px; margin-top: 10px; display: none; }
+    .custom-form.open { display: block; }
+    .checks { display: flex; flex-wrap: wrap; gap: 10px; font-size: 13px; margin-top: 4px; }
+    .checks label { display: flex; align-items: center; gap: 4px; color: var(--text); margin: 0; cursor: pointer; }
+    .note { font-size: 11.5px; color: var(--muted); margin: 6px 0; }
+    .err-text { color: var(--danger); font-size: 12px; margin-top: 6px; }
+    .provider-item {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; margin-top: 8px; font-size: 13px;
+    }
+    .provider-meta { font-size: 11px; color: var(--muted); }
+    .provider-actions { display: flex; gap: 6px; align-items: center; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Multi-AI Router</h1>
+    <div class="header-actions">
+      <button id="newChatBtn">New chat</button>
+      <button id="settingsBtn">Settings</button>
+    </div>
+  </header>
+
+  <main id="chat"></main>
+  <div id="typing" class="typing" style="display:none;">Thinking...</div>
+
+  <footer>
+    <div class="composer">
+      <textarea id="input" rows="1" placeholder="Ask anything..."></textarea>
+      <button id="sendBtn" class="primary">Send</button>
+    </div>
+    <div class="hint">Use /research, /code, /write or /general to force a route, or /&lt;provider name&gt; to pick a specific AI.</div>
+  </footer>
+
+  <div id="modalBackdrop" class="modal-backdrop">
+    <div class="modal">
+      <div class="modal-header">
+        <h2>Settings</h2>
+        <button id="closeModalBtn">Close</button>
+      </div>
+
+      <div id="builtinKeys"></div>
+
+      <div class="divider"></div>
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <strong style="font-size:14px;">Custom Providers</strong>
+        <button id="toggleAddCustomBtn">+ Add other API</button>
+      </div>
+
+      <div id="customForm" class="custom-form">
+        <div class="field">
+          <label>Quick fill</label>
+          <select id="presetSelect">
+            <option value="custom">Custom (empty)</option>
+            <option value="claude">Claude (Anthropic)</option>
+            <option value="grok">Grok (xAI)</option>
+            <option value="mistral">Mistral</option>
+            <option value="deepseek">DeepSeek</option>
+          </select>
+          <div class="note">Verify these URLs and model names in each provider's docs.</div>
+        </div>
+        <div class="field">
+          <label>Name (used as /name command)</label>
+          <input id="cName" type="text" placeholder="e.g. claude, grok, mistral" />
+        </div>
+        <div class="field">
+          <label>API key</label>
+          <input id="cKey" type="password" placeholder="sk-..." />
+        </div>
+        <div class="field">
+          <label>Base URL</label>
+          <input id="cUrl" type="url" placeholder="https://api.example.com/v1" />
+        </div>
+        <div class="field">
+          <label>Model name</label>
+          <input id="cModel" type="text" placeholder="e.g. grok-3-mini" />
+        </div>
+        <div class="field">
+          <label>API format</label>
+          <select id="cFormat">
+            <option value="OpenAI-compatible">OpenAI-compatible</option>
+            <option value="Anthropic-style">Anthropic-style</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>Use for</label>
+          <div class="checks">
+            <label><input type="checkbox" value="research" class="cUseFor" /> research</label>
+            <label><input type="checkbox" value="coding" class="cUseFor" /> coding</label>
+            <label><input type="checkbox" value="writing" class="cUseFor" /> writing</label>
+            <label><input type="checkbox" value="general" class="cUseFor" /> general</label>
+          </div>
+        </div>
+        <div id="customErr" class="err-text"></div>
+        <div class="row" style="margin-top:10px;">
+          <button id="saveCustomBtn" class="primary">Save Provider</button>
+          <button id="cancelCustomBtn">Cancel</button>
+        </div>
+      </div>
+
+      <div id="customList"></div>
+    </div>
+  </div>
+
+  <script>
+    const BUILTIN = [
+      { id: 'perplexity', label: 'Perplexity API Key' },
+      { id: 'anthropic', label: 'Anthropic API Key' },
+      { id: 'openai', label: 'OpenAI API Key (optional)' },
+      { id: 'gemini', label: 'Google Gemini API Key (optional)' },
+    ];
+    const PRESETS = {
+      claude: { url: 'https://api.anthropic.com/v1', format: 'Anthropic-style' },
+      grok: { url: 'https://api.x.ai/v1', format: 'OpenAI-compatible' },
+      mistral: { url: 'https://api.mistral.ai/v1', format: 'OpenAI-compatible' },
+      deepseek: { url: 'https://api.deepseek.com/v1', format: 'OpenAI-compatible' },
+      custom: { url: '', format: 'OpenAI-compatible' },
+    };
+    const RESERVED = new Set(['perplexity', 'anthropic', 'openai', 'gemini', 'research', 'code', 'coding', 'write', 'writing', 'general']);
+
+    let history = [];
+    let editingIndex = -1;
+
+    const chatEl = document.getElementById('chat');
+    const inputEl = document.getElementById('input');
+    const typingEl = document.getElementById('typing');
+    const modalEl = document.getElementById('modalBackdrop');
+
+    const getKeys = () => {
+      const keys = {};
+      BUILTIN.forEach((b) => {
+        const v = localStorage.getItem('key_' + b.id);
+        if (v) keys[b.id] = v;
+      });
+      return keys;
+    };
+
+    const getCustomProviders = () => {
+      try {
+        return JSON.parse(localStorage.getItem('customProviders') || '[]');
+      } catch {
+        return [];
+      }
+    };
+
+    const setCustomProviders = (list) => localStorage.setItem('customProviders', JSON.stringify(list));
+
+    function escapeHtml(str) {
+      return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    }
+
+    function renderFormatted(text) {
+      const parts = text.split(/(```[\s\S]*?```)/g);
+      return parts.map((part) => {
+        if (part.startsWith('```') && part.endsWith('```')) {
+          const inner = part.slice(3, -3).replace(/^[a-zA-Z0-9_-]+\n/, '');
+          const escaped = escapeHtml(inner);
+          return `<pre><button class="copy-btn" onclick="copyCode(this)">Copy</button><code>${escaped}</code></pre>`;
+        }
+        let html = escapeHtml(part);
+        html = html.replace(/`([^`]+)`/g, '<code class="inline">$1</code>');
+        html = html.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+        return html.replace(/\n/g, '<br>');
+      }).join('');
+    }
+
+    window.copyCode = (btn) => {
+      const code = btn.nextElementSibling.innerText;
+      navigator.clipboard.writeText(code);
+      btn.textContent = 'Copied';
+      setTimeout(() => { btn.textContent = 'Copy'; }, 1200);
+    };
+
+    function appendMessage(role, content, meta = null) {
+      const div = document.createElement('div');
+      div.className = `msg ${role}`;
+      if (role === 'user' || role === 'error') {
+        div.textContent = content;
+      } else {
+        div.innerHTML = renderFormatted(content);
+        if (meta) {
+          const badge = document.createElement('div');
+          badge.className = 'badge';
+          badge.textContent = `${meta.route} · ${meta.provider} · ${meta.model}`;
+          div.appendChild(badge);
+          if (meta.sources && meta.sources.length) {
+            const srcDiv = document.createElement('div');
+            srcDiv.className = 'sources';
+            meta.sources.forEach((url, i) => {
+              const a = document.createElement('a');
+              a.href = url;
+              a.target = '_blank';
+              a.rel = 'noopener noreferrer';
+              try { a.textContent = `[${i + 1}] ${new URL(url).hostname}`; } catch { a.textContent = `[${i + 1}] Source`; }
+              srcDiv.appendChild(a);
+            });
+            div.appendChild(srcDiv);
+          }
+        }
+      }
+      chatEl.appendChild(div);
+      chatEl.scrollTop = chatEl.scrollHeight;
+    }
+
+    async function sendMessage() {
+      const text = inputEl.value.trim();
+      if (!text) return;
+      inputEl.value = '';
+      inputEl.style.height = 'auto';
+      history.push({ role: 'user', content: text });
+      appendMessage('user', text);
+      typingEl.style.display = 'block';
+
+      try {
+        const res = await fetch('/api/chat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            messages: history,
+            keys: getKeys(),
+            customProviders: getCustomProviders().filter((p) => p.enabled),
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Request failed');
+        history.push({ role: 'assistant', content: data.reply });
+        appendMessage('assistant', data.reply, data);
+      } catch (err) {
+        appendMessage('error', err.message);
+      } finally {
+        typingEl.style.display = 'none';
+      }
+    }
+
+    function renderBuiltinSettings() {
+      const container = document.getElementById('builtinKeys');
+      container.innerHTML = '';
+      BUILTIN.forEach((b) => {
+        const savedVal = localStorage.getItem('key_' + b.id) || '';
+        const div = document.createElement('div');
+        div.className = 'field';
+        div.innerHTML = `
+          <label>${b.label} <span class="saved-tag">${savedVal ? 'saved' : ''}</span></label>
+          <div class="row">
+            <input type="password" id="in_${b.id}" value="${savedVal}" placeholder="Enter ${b.id} key" />
+            <button onclick="saveKey('${b.id}')">Save</button>
+            <button class="danger" onclick="clearKey('${b.id}')">Clear</button>
+          </div>`;
+        container.appendChild(div);
+      });
+    }
+
+    window.saveKey = (id) => {
+      const val = document.getElementById('in_' + id).value.trim();
+      if (val) localStorage.setItem('key_' + id, val);
+      else localStorage.removeItem('key_' + id);
+      renderBuiltinSettings();
+    };
+
+    window.clearKey = (id) => {
+      localStorage.removeItem('key_' + id);
+      renderBuiltinSettings();
+    };
+
+    function renderCustomList() {
+      const list = getCustomProviders();
+      const el = document.getElementById('customList');
+      el.innerHTML = '';
+      list.forEach((p, idx) => {
+        const item = document.createElement('div');
+        item.className = 'provider-item';
+        item.innerHTML = `
+          <div>
+            <strong>/${escapeHtml(p.name)}</strong> · ${escapeHtml(p.model)}
+            <div class="provider-meta">${escapeHtml(p.format)} · ${(p.useFor || []).join(', ') || 'manual only'}</div>
+          </div>
+          <div class="provider-actions">
+            <input type="checkbox" ${p.enabled ? 'checked' : ''} onchange="toggleCustom(${idx})" title="Enable/Disable" />
+            <button onclick="editCustom(${idx})">Edit</button>
+            <button class="danger" onclick="deleteCustom(${idx})">Delete</button>
+          </div>`;
+        el.appendChild(item);
+      });
+    }
+
+    window.toggleCustom = (idx) => {
+      const list = getCustomProviders();
+      list[idx].enabled = !list[idx].enabled;
+      setCustomProviders(list);
+      renderCustomList();
+    };
+
+    window.editCustom = (idx) => {
+      const p = getCustomProviders()[idx];
+      editingIndex = idx;
+      document.getElementById('cName').value = p.name;
+      document.getElementById('cKey').value = p.key;
+      document.getElementById('cUrl').value = p.baseUrl;
+      document.getElementById('cModel').value = p.model;
+      document.getElementById('cFormat').value = p.format;
+      document.querySelectorAll('.cUseFor').forEach((cb) => {
+        cb.checked = (p.useFor || []).includes(cb.value);
+      });
+      document.getElementById('customErr').textContent = '';
+      document.getElementById('customForm').classList.add('open');
+    };
+
+    window.deleteCustom = (idx) => {
+      const list = getCustomProviders();
+      list.splice(idx, 1);
+      setCustomProviders(list);
+      renderCustomList();
+    };
+
+    function resetCustomForm() {
+      editingIndex = -1;
+      document.getElementById('presetSelect').value = 'custom';
+      document.getElementById('cName').value = '';
+      document.getElementById('cKey').value = '';
+      document.getElementById('cUrl').value = '';
+      document.getElementById('cModel').value = '';
+      document.getElementById('cFormat').value = 'OpenAI-compatible';
+      document.querySelectorAll('.cUseFor').forEach((cb) => { cb.checked = false; });
+      document.getElementById('customErr').textContent = '';
+    }
+
+    document.getElementById('presetSelect').addEventListener('change', (e) => {
+      const p = PRESETS[e.target.value];
+      if (!p) return;
+      document.getElementById('cUrl').value = p.url;
+      document.getElementById('cFormat').value = p.format;
+    });
+
+    document.getElementById('toggleAddCustomBtn').addEventListener('click', () => {
+      resetCustomForm();
+      document.getElementById('customForm').classList.toggle('open');
+    });
+
+    document.getElementById('cancelCustomBtn').addEventListener('click', () => {
+      document.getElementById('customForm').classList.remove('open');
+      resetCustomForm();
+    });
+
+    document.getElementById('saveCustomBtn').addEventListener('click', () => {
+      const name = document.getElementById('cName').value.trim().toLowerCase();
+      const key = document.getElementById('cKey').value.trim();
+      const baseUrl = document.getElementById('cUrl').value.trim();
+      const model = document.getElementById('cModel').value.trim();
+      const format = document.getElementById('cFormat').value;
+      const useFor = Array.from(document.querySelectorAll('.cUseFor:checked')).map((c) => c.value);
+      const errEl = document.getElementById('customErr');
+
+      if (!/^[a-z0-9-]+$/.test(name) || RESERVED.has(name)) {
+        errEl.textContent = 'Name must match /^[a-z0-9-]+$/ and not be a built-in or route name.';
+        return;
+      }
+      const list = getCustomProviders();
+      if (list.some((p, i) => p.name === name && i !== editingIndex)) {
+        errEl.textContent = 'A custom provider with that name already exists.';
+        return;
+      }
+      if (!baseUrl.startsWith('https://')) {
+        errEl.textContent = 'Base URL must start with https://.';
+        return;
+      }
+      if (!key || !model) {
+        errEl.textContent = 'API key and model name are required.';
+        return;
+      }
+
+      const entry = {
+        name, key, baseUrl, model, format, useFor,
+        enabled: editingIndex >= 0 ? list[editingIndex].enabled : true,
+      };
+      if (editingIndex >= 0) list[editingIndex] = entry;
+      else list.push(entry);
+
+      setCustomProviders(list);
+      document.getElementById('customForm').classList.remove('open');
+      resetCustomForm();
+      renderCustomList();
+    });
+
+    document.getElementById('settingsBtn').addEventListener('click', () => {
+      renderBuiltinSettings();
+      renderCustomList();
+      modalEl.classList.add('open');
+    });
+    document.getElementById('closeModalBtn').addEventListener('click', () => modalEl.classList.remove('open'));
+    document.getElementById('newChatBtn').addEventListener('click', () => {
+      history = [];
+      chatEl.innerHTML = '';
+    });
+    document.getElementById('sendBtn').addEventListener('click', sendMessage);
+    inputEl.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        sendMessage();
+      }
+    });
+    inputEl.addEventListener('input', () => {
+      inputEl.style.height = 'auto';
+      inputEl.style.height = Math.min(inputEl.scrollHeight, 150) + 'px';
+    });
+  </script>
+</body>
+</html>
